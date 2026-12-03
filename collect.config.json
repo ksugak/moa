@@ -49,6 +49,18 @@
         { "site": "dcinside", "name": "디시 AI 활용 갤", "url": "https://gall.dcinside.com/mgallery/board/lists/?id=ai_utilize", "requireKeyword": false, "minRecommend": 10, "minComments": 10 },
         { "site": "fmkorea", "name": "에펨 AI", "url": "https://www.fmkorea.com/index.php?mid=ai", "browser": "ego", "requireKeyword": false }
       ]
+    },
+    {
+      "id": "creator",
+      "name": "크리에이터",
+      "color": "#2563eb",
+      "keywords": ["크리에이터"],
+      "minRecommend": 3,
+      "minComments": 3,
+      "youtube": { "skipKeywords": ["크리에이터"] },
+      "sources": [
+        { "site": "dcinside", "name": "디시 크리에이터 갤", "url": "https://gall.dcinside.com/mgallery/board/lists/?id=creator", "requireKeyword": false }
+      ]
     }
   ]
 }
