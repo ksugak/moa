@@ -31,10 +31,10 @@ function ago(ts) {
   return `${Math.floor(mins / 1440)}일 전`;
 }
 
-const SITE_NAMES = { dcinside: '디시', fmkorea: '에펨', mlbpark: '엠팍', inven: '인벤', youtube: '유튜브' };
+const SITE_NAMES = { dcinside: '디시', fmkorea: '에펨', mlbpark: '엠팍', inven: '인벤', reddit: '레딧', youtube: '유튜브' };
 
-// Team colours live in style.css (.t-kiwoom / .t-dplus / .t-ai / .t-creator and body.team-…). Other categories get a neutral look.
-const TEAM_SHORT = { kiwoom: '키움', dplus: 'DK', ai: 'AI', creator: '크리' };
+// Team colours live in style.css (.t-kiwoom / .t-dplus / .t-ai / .t-creator / .t-poe2 and body.team-…). Other categories get a neutral look.
+const TEAM_SHORT = { kiwoom: '키움', dplus: 'DK', ai: 'AI', creator: '크리', poe2: 'POE2' };
 const tcls = (catId) => (TEAM_SHORT[catId] ? `t-${catId}` : 't-etc');
 
 /* ---------------- collected posts ---------------- */
@@ -46,7 +46,9 @@ const CATS = (collected.categories || []).map((c) => ({
 const CP = {};
 CATS.forEach((c) => c.posts.forEach((p) => { CP[p.id] = p; }));
 const ALL = Object.values(CP);
-const score = (p) => (p.recommends || 0) * 2 + (p.comments || 0);
+// Reddit's numbers run about 20 times higher than the Korean boards' (posts are collected from 100, not 5),
+// so they count for less when posts from different sites are put in one 인기 order.
+const score = (p) => ((p.recommends || 0) * 2 + (p.comments || 0)) / (p.site === 'reddit' ? 20 : 1);
 const sorted = (list, key) => list.slice().sort((a, b) => {
   if (key === 'hot') return score(b) - score(a);
   if (key === 'new') return (b.ts || 0) - (a.ts || 0);
@@ -95,7 +97,7 @@ function postRow(p, o = {}) {
   const stats = [
     p.site === 'mlbpark' || p.site === 'youtube' ? '' : `<span>추천 <b>${fmt(p.recommends)}</b></span>`, // 엠팍 목록에는 추천수가 없고, 유튜브는 좋아요를 쓰지 않습니다
     `<span>댓글 <b>${fmt(p.comments)}</b></span>`,
-    `<span>조회 <b>${fmt(p.views)}</b></span>`,
+    p.site === 'reddit' ? '' : `<span>조회 <b>${fmt(p.views)}</b></span>`, // 레딧 목록에는 조회수가 없습니다
   ].join('');
   const value = o.value ? `<span class="val">${fmt(p[o.value])}<small>${RANKS.find(([k]) => k === o.value)[1]}</small></span>` : '';
   return `<a class="post ${tcls(p.cat)}${read}" href="${esc(p.url)}" rel="noopener" data-id="${p.id}">
@@ -123,13 +125,15 @@ function kwCard() {
 }
 
 // Words that show up most in the collected titles.
-const STOP = new Set(['진짜', '그냥', '근데', '이거', '오늘', '지금', '이번', '그리고', '이제', '너무', '없는', '있는', '하는', '하고', '이게', '이건', '저거', '것', '좀', '왜', '다', '더', '또', '나', '내', '수', '거']);
+const STOP = new Set(['진짜', '그냥', '근데', '이거', '오늘', '지금', '이번', '그리고', '이제', '너무', '없는', '있는', '하는', '하고', '이게', '이건', '저거', '것', '좀', '왜', '다', '더', '또', '나', '내', '수', '거',
+  // Reddit titles are in English ("don't" is split into "don" and "t").
+  ...'the an and or but if so as at by for from in into of on out to up with about after than then there this that these those it its is are was were be been am do does did don doesn didn isn wasn can could will would should has have had he she they them their we us our you your my me who what when where why how all any both some one no not just get got now ve re ll'.split(' ')]);
 function topWords(posts, n) {
   const counts = new Map();
   for (const p of posts) {
     for (let w of p.title.split(/[\s,.!?~()[\]"'“”‘’/·…|:;]+/)) {
       w = w.replace(/(은|는|이|가|을|를|의|에|도|로|으로|에서|한테|까지|ㅋ+|ㅎ+)$/u, '');
-      if (w.length < 2 || STOP.has(w) || /^\d+$/.test(w)) continue;
+      if (w.length < 2 || STOP.has(w.toLowerCase()) || /^\d+$/.test(w)) continue;
       counts.set(w, (counts.get(w) || 0) + 1);
     }
   }
@@ -238,9 +242,13 @@ function feedPage() {
 function rankPage() {
   let posts = cat ? cat.posts : ALL;
   if (site) posts = posts.filter((p) => p.site === site);
+  // Reddit's vote counts are so much bigger that its posts would fill the top of the 추천 ranking of
+  // all categories. They are left out there and ranked in their own category, or when 레딧 is picked.
+  const noReddit = !!SITES.reddit && !cat && !site && rankBy === 'recommends';
+  if (noReddit) posts = posts.filter((p) => p.site !== 'reddit');
   posts = sorted(posts, rankBy).slice(0, 100);
   const label = RANKS.find(([k]) => k === rankBy)[1];
-  const head = `<div class="head"><div><h1>${esc(cat ? cat.name : '전체')} ${label} 순위</h1><p>모은 글 중 ${label} 수가 많은 순서 · ${fmt(posts.length)}개</p></div></div>`;
+  const head = `<div class="head"><div><h1>${esc(cat ? cat.name : '전체')} ${label} 순위</h1><p>모은 글 중 ${label} 수가 많은 순서 · ${fmt(posts.length)}개${noReddit ? ' · 레딧은 추천 규모가 달라 제외' : ''}</p></div></div>`;
   const tools = `<div class="tools">
     <div class="chips scroll">${RANKS.map(([k, l]) => chip(`${l}순`, rankUrl({ by: k === 'recommends' ? '' : k }), rankBy === k)).join('')}</div>
     <div class="chips scroll">${chip('전체 사이트', rankUrl({ site: '' }), !site)}${Object.entries(SITES).map(([id, l]) => chip(l, rankUrl({ site: id }), site === id)).join('')}</div>

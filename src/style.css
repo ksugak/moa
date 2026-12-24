@@ -36,8 +36,10 @@ body.team-dplus { --team-bg: #0B0B0C; --team-ink: #2EE6C5; --team-line: #2EE6C5;
 .t-dplus { --t-bg: #0B0B0C; --t-ink: #2EE6C5; --t-line: #2EE6C5; }
 body.team-ai { --team-bg: #E8660C; --team-ink: #FFFFFF; --team-line: #FFC08A; --team-solid: #E8660C; --team-on: #FFFFFF; }
 body.team-creator { --team-bg: #2563EB; --team-ink: #FFFFFF; --team-line: #A9C4FA; --team-solid: #2563EB; --team-on: #FFFFFF; }
+body.team-poe2 { --team-bg: #6D28D9; --team-ink: #FFFFFF; --team-line: #CDB4F6; --team-solid: #6D28D9; --team-on: #FFFFFF; }
 .t-ai { --t-bg: #E8660C; --t-ink: #FFFFFF; --t-line: #FFC08A; }
 .t-creator { --t-bg: #2563EB; --t-ink: #FFFFFF; --t-line: #A9C4FA; }
+.t-poe2 { --t-bg: #6D28D9; --t-ink: #FFFFFF; --t-line: #CDB4F6; }
 
 body.black {
   --bg: #0F1012; --surface: #1A1B1E; --text: #ECEDEF; --muted: #A3A8B0; --faint: #6F747C;
@@ -48,6 +50,7 @@ body.black.team-kiwoom { --team-solid: #F08CA3; --team-on: #2A0010; }
 body.black.team-dplus { --team-solid: #2EE6C5; --team-on: #0B0B0C; }
 body.black.team-ai { --team-solid: #FF9A4D; --team-on: #2A1200; }
 body.black.team-creator { --team-solid: #6EA0FF; --team-on: #06163A; }
+body.black.team-poe2 { --team-solid: #B794FF; --team-on: #1E0A40; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }

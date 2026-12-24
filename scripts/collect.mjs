@@ -68,10 +68,11 @@ function parseDc(html, base) {
     const a = tit.match(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
     if (!a || a[1].startsWith('javascript')) continue;
     const date = row.match(/class="gall_date"[^>]*title="([^"]+)"/);
-    // A post found through search carries the search words in its address; drop them so the
-    // same post found on the plain list is not collected twice.
+    // A post's address carries the list page it was on, and the search words if it was found through
+    // search. Drop both, so a post is not collected twice and keeps the same address while newer
+    // posts push it down the list (the site remembers read posts and scraps by address).
     const link = new URL(a[1].replace(/&amp;/g, '&'), base);
-    for (const k of ['s_type', 's_keyword', 'search_pos']) link.searchParams.delete(k);
+    for (const k of ['page', 's_type', 's_keyword', 'search_pos']) link.searchParams.delete(k);
     out.push({
       title: text(a[2]),
       url: link.href,
@@ -151,7 +152,32 @@ function parseInven(html, base) {
   return out;
 }
 
-const PARSERS = { dcinside: parseDc, fmkorea: parseFm, mlbpark: parseMlb, inven: parseInven };
+// Reads Reddit's old list page (see pageUrl), where every post's numbers are written on its row.
+function parseReddit(html) {
+  // A signed-out browser is sent to the login page and a refused one gets a notice. Neither is an
+  // empty list, so report it and let last time's posts stay.
+  if (!html.includes('id="siteTable"')) throw new Error('레딧 글 목록이 열리지 않음 (Ego Lite에서 레딧에 로그인되어 있는지 확인)');
+  const out = [];
+  for (const row of html.split(/(?=<div class="[^"]*\bthing\b)/).slice(1)) {
+    const tag = row.slice(0, row.indexOf('>'));
+    const data = (k) => text((tag.match(new RegExp(` data-${k}="([^"]*)"`)) || [])[1]);
+    if (data('type') !== 'link' || data('promoted') === 'true') continue; // promoted = ad
+    const a = row.match(/<a class="title\b[^"]*"[^>]*>([\s\S]*?)<\/a>/);
+    if (!a || !data('permalink')) continue;
+    const ts = Number(data('timestamp'));
+    out.push({
+      title: text(a[1]),
+      url: new URL(data('permalink'), 'https://www.reddit.com').href, // only the list is read from the old site; posts open on the normal one
+      comments: num(data('comments-count')),
+      recommends: num(data('score')), // upvotes minus downvotes
+      views: 0, // the list doesn't show views
+      date: ts ? new Date(ts + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' ') : '', // Korean time, like the other boards
+    });
+  }
+  return out;
+}
+
+const PARSERS = { dcinside: parseDc, fmkorea: parseFm, mlbpark: parseMlb, inven: parseInven, reddit: parseReddit };
 
 // How each site spells "search post titles for this word" in a board address.
 const SEARCH = {
@@ -161,6 +187,13 @@ const SEARCH = {
 };
 
 function pageUrl(src, page) {
+  if (src.site === 'reddit') {
+    // The new Reddit page starts with three posts and loads the rest while scrolling; the old one lists 100 at once.
+    const u = new URL(src.url);
+    u.hostname = 'old.reddit.com';
+    u.searchParams.set('limit', '100');
+    return u.href;
+  }
   if (page === 1) return src.url;
   const u = new URL(src.url);
   if (src.site === 'mlbpark') u.searchParams.set('p', String((page - 1) * 30 + 1));
@@ -207,7 +240,7 @@ function urlsFor(src, cat) {
       list.push(u.href);
     }
   }
-  const n = Math.max(1, Math.min(10, src.pages || pages));
+  const n = src.site === 'reddit' ? 1 : Math.max(1, Math.min(10, src.pages || pages)); // Reddit's pages have no numbers; the first holds 100 posts
   for (let p = 1; p <= n; p++) list.push(pageUrl(src, p));
   return list;
 }
@@ -280,9 +313,10 @@ async function collectYoutube(cat, yt, key) {
 
 
 /* ---------- Boards read through Ego Lite ----------
-   A board with "browser": "ego" (에펨코리아) refuses plain requests and GitHub's servers, so it is
-   read on the home PC by opening its pages in the Ego Lite browser. Elsewhere (GitHub, or a PC
-   without Ego Lite) the board is skipped and the posts collected last time are kept. */
+   A board with "browser": "ego" (에펨코리아, 레딧) refuses plain requests and GitHub's servers, so it
+   is read on the home PC by opening its pages in the Ego Lite browser. Elsewhere (GitHub, or a PC
+   without Ego Lite) the board is skipped and the posts collected last time are kept.
+   레딧 also needs that browser to be signed in to Reddit: its old list page is for members only. */
 const EGO_EXE = resolve(homedir(), '.local/share/ego/active_version_dir/ego-browser.exe');
 function egoCommand() {
   if (process.env.GITHUB_ACTIONS) return null;
@@ -292,8 +326,12 @@ function egoCommand() {
 }
 const egoExe = config.categories.some((c) => c.sources.some((s) => s.browser === 'ego')) ? egoCommand() : null;
 
-// Opens every address in one Ego Lite task space, `gap` ms apart, and returns { url: html | {error} }.
-function egoFetchAll(urls, gap) {
+// What shows that a page's post list has loaded.
+const listReady = (site) => (site === 'reddit' ? '#siteTable .thing' : 'tbody tr');
+
+// Opens every address in one Ego Lite task space, `gap` ms apart, waits for `ready` to show on each,
+// and returns { url: html | {error} }.
+function egoFetchAll(urls, gap, ready) {
   const out = resolve(tmpdir(), `moa-ego-${process.pid}-${Date.now()}.json`);
   const script = `
 const urls = ${JSON.stringify(urls)};
@@ -305,7 +343,7 @@ try {
     if (i) await page.waitForTimeout(${gap});
     try {
       await page.goto(urls[i], { timeout: 30000 });
-      await page.waitForSelector("tbody tr", { timeout: 15000 }).catch(() => {});
+      await page.waitForSelector(${JSON.stringify(ready)}, { timeout: 15000 }).catch(() => {});
       pages[urls[i]] = await page.evaluate(() => document.documentElement.outerHTML);
     } catch (e) { pages[urls[i]] = { error: String(e && e.message || e).slice(0, 200) }; }
   }
@@ -352,7 +390,7 @@ for (const cat of config.categories) {
       continue;
     }
     if (viaEgo) {
-      try { egoPages = egoFetchAll(urlsFor(src, cat), gap); } catch (e) { egoPages = {}; error = e.message; fails = 2; }
+      try { egoPages = egoFetchAll(urlsFor(src, cat), gap, listReady(src.site)); } catch (e) { egoPages = {}; error = e.message; fails = 2; }
     }
     for (const url of urlsFor(src, cat)) {
       if (fails >= 2) break;
