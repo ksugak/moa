@@ -46,6 +46,24 @@ const CATS = (collected.categories || []).map((c) => ({
 const CP = {};
 CATS.forEach((c) => c.posts.forEach((p) => { CP[p.id] = p; }));
 const ALL = Object.values(CP);
+
+// Newer posts push older ones out of the collection, so every scrapped post is also kept as a copy in
+// this browser. The copy is refreshed for as long as the post is still collected.
+function keepScraps() {
+  if (!store.get().scraps.length && !store.get().read.length) return;
+  // Until 2026-12-24 a DC address ended in its list page ("&page=1" to "&page=3"), which gave the post
+  // another id. Move scraps and read marks made back then to the id the post has now.
+  const idNow = {};
+  for (const p of ALL) if (p.site === 'dcinside') for (const n of [1, 2, 3]) idNow[`c${hash(`${p.url}&page=${n}`)}`] = p.id;
+  const move = (ids) => [...new Set(ids.map((id) => idNow[id] || id))];
+  store.update((s) => {
+    s.read = move(s.read);
+    s.scraps = move(s.scraps);
+    for (const id of s.scraps) if (CP[id]) s.scrapPosts[id] = CP[id];
+  });
+}
+keepScraps();
+
 // Reddit's numbers run about 20 times higher than the Korean boards' (posts are collected from 100, not 5),
 // so they count for less when posts from different sites are put in one 인기 order.
 const score = (p) => ((p.recommends || 0) * 2 + (p.comments || 0)) / (p.site === 'reddit' ? 20 : 1);
@@ -259,7 +277,7 @@ function rankPage() {
 
 function myPage() {
   const s = store.get();
-  const scraps = s.scraps.map((id) => CP[id]).filter(Boolean);
+  const scraps = s.scraps.map((id) => CP[id] || s.scrapPosts[id]).filter(Boolean);
   const reads = s.read.map((id) => CP[id]).filter(Boolean).slice(0, 30);
   const hits = ALL.filter((p) => matchKeyword(p.title));
   const links = s.links.map((l) => `<a class="post t-etc" href="${esc(l.url)}" rel="noopener">
@@ -325,7 +343,7 @@ document.addEventListener('click', (e) => {
   const scrap = t.closest('[data-scrap]');
   if (scrap) {
     e.preventDefault();
-    toast(store.toggleScrap(scrap.dataset.scrap) ? '스크랩했어요' : '스크랩을 취소했어요');
+    toast(store.toggleScrap(scrap.dataset.scrap, CP[scrap.dataset.scrap]) ? '스크랩했어요' : '스크랩을 취소했어요');
     render();
     return;
   }
@@ -385,7 +403,7 @@ function importData() {
   inp.type = 'file';
   inp.accept = 'application/json';
   inp.onchange = async () => {
-    try { store.replace(JSON.parse(await inp.files[0].text())); toast('불러왔어요'); render(); } catch { toast('불러오지 못했어요'); }
+    try { store.replace(JSON.parse(await inp.files[0].text())); keepScraps(); toast('불러왔어요'); render(); } catch { toast('불러오지 못했어요'); }
   };
   inp.click();
 }

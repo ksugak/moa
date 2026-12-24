@@ -4,6 +4,7 @@ const KEY = 'moa.v1';
 const DEFAULTS = {
   keywords: [],
   scraps: [], // post ids
+  scrapPosts: {}, // post id -> a copy of the scrapped post, to show it after it has left the collection
   links: [], // { id, title, url, note, added }
   read: [], // post ids
   hiddenComms: [], // community ids the person doesn't want to see
@@ -45,9 +46,14 @@ export const store = {
   removeKeyword(word) { state.keywords = state.keywords.filter((k) => k !== word); save(); },
 
   isScrap: (id) => state.scraps.includes(id),
-  toggleScrap(id) {
-    if (state.scraps.includes(id)) state.scraps = state.scraps.filter((x) => x !== id);
-    else state.scraps.unshift(id);
+  toggleScrap(id, post) {
+    if (state.scraps.includes(id)) {
+      state.scraps = state.scraps.filter((x) => x !== id);
+      delete state.scrapPosts[id];
+    } else {
+      state.scraps.unshift(id);
+      if (post) state.scrapPosts[id] = post;
+    }
     save();
     return state.scraps.includes(id);
   },
