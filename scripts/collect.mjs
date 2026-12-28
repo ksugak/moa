@@ -59,6 +59,9 @@ function toTs(s, nowKst) {
 }
 
 function parseDc(html, base) {
+  // A refused request can come back as a page without the post list. That is not an empty board, so
+  // report it and let last time's posts stay.
+  if (!/class="[^"]*\bgall_list\b/.test(html)) throw new Error('디시 글 목록이 열리지 않음');
   const out = [];
   for (const row of html.match(/<tr class="ub-content us-post[^"]*"[\s\S]*?<\/tr>/g) || []) {
     const type = (row.match(/data-type="([^"]*)"/) || [])[1] || '';
@@ -313,7 +316,7 @@ async function collectYoutube(cat, yt, key) {
 
 
 /* ---------- Boards read through Ego Lite ----------
-   A board with "browser": "ego" (에펨코리아, 레딧) refuses plain requests and GitHub's servers, so it
+   A board with "browser": "ego" (디시, 에펨코리아, 레딧) refuses plain requests and GitHub's servers, so it
    is read on the home PC by opening its pages in the Ego Lite browser. Elsewhere (GitHub, or a PC
    without Ego Lite) the board is skipped and the posts collected last time are kept.
    레딧 also needs that browser to be signed in to Reddit: its old list page is for members only. */
@@ -327,7 +330,7 @@ function egoCommand() {
 const egoExe = config.categories.some((c) => c.sources.some((s) => s.browser === 'ego')) ? egoCommand() : null;
 
 // What shows that a page's post list has loaded.
-const listReady = (site) => (site === 'reddit' ? '#siteTable .thing' : 'tbody tr');
+const listReady = (site) => (site === 'reddit' ? '#siteTable .thing' : site === 'dcinside' ? '.gall_list tbody tr' : 'tbody tr');
 
 // Opens every address in one Ego Lite task space, `gap` ms apart, waits for `ready` to show on each,
 // and returns { url: html | {error} }.
@@ -377,7 +380,7 @@ for (const cat of config.categories) {
     const minRec = src.minRecommend ?? cat.minRecommend;
     const minCom = src.minComments ?? cat.minComments;
     const rule = minRec !== cat.minRecommend || minCom !== cat.minComments ? `추천 ${minRec}개 이상 또는 댓글 ${minCom}개 이상` : undefined;
-    const gap = src.site === 'fmkorea' ? 15000 : src.site === 'inven' ? 1200 : 600;
+    const gap = src.site === 'fmkorea' ? 15000 : src.site === 'inven' ? 1200 : src.site === 'dcinside' ? 2000 : 600;
     let fails = 0;
     const viaEgo = src.browser === 'ego';
     let egoPages = null;
